@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Document desk</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<style>body{font:15px/1.5 system-ui;margin:2rem auto;max-width:70rem;padding:0 1rem;color:#14213d}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #ccd}
+input,button,select{font:inherit;padding:.3rem;margin:.2rem}tr.row{cursor:pointer}.flag{color:#a4161a}
+label{display:grid;grid-template-columns:10rem 1fr}.scroll{overflow-x:auto}textarea{width:100%;height:8rem}</style>
+<div id="root"></div><script>
+const h=React.createElement,{useState:S,useEffect:E}=React,F="invoice_number invoice_date supplier_name customer_name subtotal tax total currency".split(" ");
+let key="";
+async function api(u,o={}){const r=await fetch("/api/documents"+u,{...o,headers:{"X-API-Key":key,...o.headers}});const j=await r.json();if(!r.ok)throw Error(JSON.stringify(j.detail));return j}
+function App(){const[docs,setDocs]=S([]),[s,setS]=S(""),[mode,setMode]=S("keyword"),[rev,setRev]=S(false),[cur,setCur]=S(null),[form,setForm]=S({}),[items,setItems]=S("[]"),[msg,setMsg]=S("");
+const run=f=>f().catch(e=>setMsg(e.message));
+const load=()=>run(async()=>setDocs(await api(`?search=${encodeURIComponent(s)}&mode=${mode}&review=${rev}`)));
+E(()=>{load();const t=setInterval(load,2000);return()=>clearInterval(t)},[s,mode,rev]);
+const show=d=>{setCur(d);setForm(Object.fromEntries(F.map(k=>[k,d.result?.[k]??""])));setItems(JSON.stringify(d.result?.line_items||[],null,1))};
+const open=id=>run(async()=>show(await api("/"+id)));
+const upload=e=>run(async()=>{const b=new FormData();for(const f of e.target.files)b.append("files",f);const r=await api("",{method:"POST",body:b});setMsg(r.map(x=>x.filename+": "+(x.error||"queued")).join(", "));load()});
+const save=()=>run(async()=>{const c=Object.fromEntries(F.map(k=>[k,form[k]===""?null:form[k]]));c.line_items=JSON.parse(items);show(await api("/"+cur.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(c)}));setMsg("Corrections saved")});
+return h("main",null,h("h1",null,"Document desk"),
+h("p",null,h("input",{type:"password",placeholder:"API key (if set)",onChange:e=>{key=e.target.value}}),h("input",{type:"file",multiple:true,"aria-label":"Upload documents",onChange:upload,accept:".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv"})),
+h("p",{role:"status"},msg),
+h("input",{placeholder:"Search documents",value:s,onChange:e=>setS(e.target.value)}),
+h("select",{value:mode,onChange:e=>setMode(e.target.value)},h("option",{value:"keyword"},"Exact words"),h("option",{value:"similar"},"Similar text")),
+h("button",{onClick:()=>setRev(!rev)},rev?"Show all":"Show needs review"),
+h("div",{className:"scroll"},h("table",null,h("tbody",null,docs.map(d=>h("tr",{key:d.id,className:"row",tabIndex:0,onClick:()=>open(d.id),onKeyDown:e=>e.key==="Enter"&&open(d.id)},h("td",null,d.id),h("td",null,d.filename),h("td",null,d.status),h("td",null,d.result?.total),h("td",{className:"flag"},d.needs_review?"Needs review":"")))))),
+cur&&h("section",null,h("h2",null,cur.filename),h("ul",{className:"flag"},cur.errors.map((e,i)=>h("li",{key:i},e))),
+cur.status==="failed"&&h("button",{onClick:()=>run(async()=>{await api(`/${cur.id}/reprocess`,{method:"POST"});setCur(null);load()})},"Reprocess"),
+cur.status==="done"&&h("div",null,F.map(k=>h("label",{key:k},k.replace("_"," "),h("input",{value:form[k],onChange:e=>setForm({...form,[k]:e.target.value})}))),h("p",null,"Line items (JSON)"),h("textarea",{value:items,onChange:e=>setItems(e.target.value)}),h("button",{onClick:save},"Save corrections"))))}
+ReactDOM.createRoot(document.getElementById("root")).render(h(App));
+</script>
